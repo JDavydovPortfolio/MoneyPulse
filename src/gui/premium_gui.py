@@ -352,6 +352,9 @@ class PremiumDocumentProcessor(QMainWindow):
         self.progress_bar.setVisible(False)
         self.progress_bar.setMaximumWidth(300)
         self.status_bar.addPermanentWidget(self.progress_bar)
+        # MoneyPulse showcase presentation extension
+        from src.gui.showcase_ui import enhance_workspace
+        enhance_workspace(self)
 
     def create_control_panel(self):
         widget = QWidget()
@@ -518,6 +521,7 @@ class PremiumDocumentProcessor(QMainWindow):
         self.processed_documents = []
         self.result_selector.clear()
         self.export_csv_btn.setEnabled(False)
+        self._workspace_presentation.refresh()
 
     def update_pipeline_actions(self):
         ready = not self.processing_active and self.system_check_thread is None
@@ -621,6 +625,7 @@ class PremiumDocumentProcessor(QMainWindow):
             self.update_results_display(self.processed_documents[index])
 
     def update_results_display(self, result: Dict):
+        self._workspace_presentation.refresh(result)
         self.ocr_preview.setPlainText(result.get("extracted_text", ""))
         self.data_tree.clear()
         self.validation_list.clear()
