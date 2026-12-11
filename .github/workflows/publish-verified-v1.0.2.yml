@@ -1,4 +1,4 @@
-name: Publish verified MoneyPulse v1.0.2
+name: Restore MoneyPulse v1.0.2
 
 on:
   push:
@@ -14,79 +14,99 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  restore:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: JDavydovPortfolio/MoneyPulse
       VERIFIED_SHA: c44d8c59e3f5779769ae7c5994f5efe164e2979c
-      BUILD_RUN: "48877650414"
-      TEST_RUN: "48877650219"
+      EXPECTED_MAIN: 15cdec663e0f8523585da103edfb7ddb1d28ce15
       TAG: v1.0.2
     steps:
-      - name: Verify tested revision and ensure version is unused
-        shell: bash
+      - name: Verify existing tag and source
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$VERIFIED_SHA"
-          for id in "$BUILD_RUN" "$TEST_RUN"; do
-            gh api "repos/$GH_REPO/actions/runs/$id" > run.json
-            jq -e --arg sha "$VERIFIED_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' run.json
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_MAIN"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$VERIFIED_SHA"
+          for id in 48877650414 48877650219; do
+            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg sha "$VERIFIED_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite"
-            exit 1
-          fi
-          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag already exists; refusing to overwrite"
-            exit 1
-          fi
-      - name: Download exact accepted package
-        uses: actions/download-artifact@v4
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repository
+      - uses: actions/download-artifact@v4
         with:
           name: MoneyPulse-Institutional-Windows-x64
           run-id: 48877650414
           github-token: ${{ github.token }}
           path: package
-      - name: Verify checksum and publish
-        shell: bash
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-acceptance-evidence
+          run-id: 48877650414
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Verify and rename assets without changing executable
         run: |
           set -euo pipefail
-          cd package
-          zip=MoneyPulse-Institutional-Windows-x64.zip
-          checksum=MoneyPulse-Institutional-Windows-x64.sha256.txt
-          python - "$zip" "$checksum" <<'PY'
-          import hashlib, pathlib, re, sys, zipfile
-          package, checksum = map(pathlib.Path, sys.argv[1:])
-          data = checksum.read_bytes()
-          for encoding in ("utf-8-sig", "utf-16"):
-              try:
-                  text = data.decode(encoding)
-              except UnicodeError:
-                  continue
-              matches = re.findall(r"(?i)\b[0-9a-f]{64}\b", text)
-              if matches:
-                  break
-          else:
-              raise SystemExit("Missing expected SHA-256")
-          with package.open("rb") as stream:
-              actual = hashlib.file_digest(stream, "sha256").hexdigest()
-          assert len(matches) == 1 and actual.lower() == matches[0].lower(), "Checksum mismatch"
-          with zipfile.ZipFile(package) as z:
-              assert z.testzip() is None, "ZIP CRC failed"
-              assert "MoneyPulse-Local.exe" in z.namelist(), "Missing executable"
-              assert z.getinfo("MoneyPulse-Local.exe").file_size > 1_000_000
-              with z.open("MoneyPulse-Local.exe") as exe:
-                  assert exe.read(2) == b"MZ", "Invalid PE header"
-          print("Verified exact accepted package:", actual)
+          python - <<'PY'
+          import hashlib, json, pathlib, re, zipfile, shutil
+          p=pathlib.Path("package")
+          old=p/"MoneyPulse-Institutional-Windows-x64.zip"
+          expected=(p/"MoneyPulse-Institutional-Windows-x64.sha256.txt").read_bytes()
+          with old.open("rb") as stream:
+              digest=hashlib.file_digest(stream,"sha256").hexdigest()
+          assert any(digest.encode(enc).lower() in expected.lower() for enc in ("ascii","utf-16-le","utf-16-be"))
+          with zipfile.ZipFile(old) as z:
+              assert z.testzip() is None
+              assert z.open("MoneyPulse-Local.exe").read(2)==b"MZ"
+          new=p/"MoneyPulse-Windows-x64.zip"
+          old.rename(new)
+          (p/"MoneyPulse-Windows-x64.sha256.txt").write_text(digest+"  "+new.name+"\n")
+          source=pathlib.Path("evidence/native-evidence/native-window.png")
+          report=json.loads(source.with_name("native-smoke.json").read_text())
+          assert report["status"]=="passed" and report["frozen"] and report["platform"]=="windows"
+          assert hashlib.sha256(source.read_bytes()).hexdigest()=="4504ea66e3e168dcc2c02de2d99efc0ead32e04188c0ce862d079e623e1fa3fa"
+          shutil.copyfile(source,p/"MoneyPulse-Screenshot.png")
+          shutil.copyfile(source,pathlib.Path("repository/docs/images/moneypulse-v1.0.2.png"))
           PY
-          cat > notes.md <<'EOF'
-          Institutional desktop UI update: document review workspace, source viewer with page and zoom controls, pipeline-backed financial cards, validation and review states, and local CSV export.
+      - name: Embed real screenshot and correct download links in README
+        working-directory: repository
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN"
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("README.md")
+          text=p.read_text()
+          old="**Institutional desktop review workspace (v1.0.2):**"
+          assert text.count(old)==1
+          text=text.replace(old,"**Desktop review workspace (v1.0.2):**")
+          old="[Native Windows screenshot and acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414/artifacts/16570940816) · [Previous desktop screenshot](docs/images/moneypulse-demo.png). The native acceptance fixture uses synthetic UI data, not live inference."
+          assert text.count(old)==1
+          text=text.replace(old,"![MoneyPulse desktop application](docs/images/moneypulse-v1.0.2.png)\n\nActual Windows executable capture using a synthetic document and pipeline result; not a mockup. [Native acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414).")
+          text=text.replace("MoneyPulse-Institutional-Windows-x64","MoneyPulse-Windows-x64")
+          p.write_text(text)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md docs/images/moneypulse-v1.0.2.png
+          git commit -m "Display MoneyPulse application screenshot and correct release links"
+          git push origin HEAD:main
+      - name: Restore release with plain product name and embedded screenshot
+        run: |
+          set -euo pipefail
+          image_commit=$(git -C repository rev-parse HEAD)
+          printf '![MoneyPulse desktop application](https://raw.githubusercontent.com/JDavydovPortfolio/MoneyPulse/%s/docs/images/moneypulse-v1.0.2.png)\n\n' "$image_commit" > notes.md
+          cat >> notes.md <<'EOF'
+          MoneyPulse v1.0.2 updates the desktop document review workspace with a source preview, page navigation, zoom, pipeline-backed financial summary cards, validation states, and local CSV export.
 
-          Windows x64 portable executable. No Python installation required. Tesseract and Poppler are required for OCR; live extraction requires a configured model provider.
+          Windows x64 portable executable; no separate Python installation required. Tesseract and Poppler are required for OCR, and live extraction requires a configured model provider.
 
-          Verification: [automated regression tests](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650219) and [frozen native Windows acceptance](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414) passed on the release revision. Native acceptance used synthetic data. Live-model testing and manual visual comparison remain separate.
+          [Automated regression tests](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650219) and [native Windows acceptance](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414) passed. The screenshot and native smoke test use synthetic UI data; live-model acceptance and manual visual comparison remain separate.
           EOF
-          gh release create "$TAG" "$zip" "$checksum" --target "$VERIFIED_SHA" --title "MoneyPulse v1.0.2 — Institutional UI" --notes-file notes.md --latest
-          gh release view "$TAG" --json url,tagName,isDraft,assets
+          gh release create "$TAG" package/MoneyPulse-Windows-x64.zip package/MoneyPulse-Windows-x64.sha256.txt package/MoneyPulse-Screenshot.png --verify-tag --title 'MoneyPulse v1.0.2' --notes-file notes.md --latest
+          gh release view "$TAG" --json name,tagName,isDraft,url,assets
