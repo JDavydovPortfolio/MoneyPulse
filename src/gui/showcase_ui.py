@@ -201,7 +201,7 @@ class WorkspacePresentation:
 
     @staticmethod
     def _state(widget, value, tone):
-        widget.setText(str(value).replace("_", " ").title())
+        widget.setText("Not processed" if value == "Not processed" else str(value).replace("_", " ").title())
         widget.setObjectName(tone)
         widget.style().unpolish(widget)
         widget.style().polish(widget)
