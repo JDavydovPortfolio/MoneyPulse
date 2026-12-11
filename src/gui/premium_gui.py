@@ -699,6 +699,7 @@ class PremiumDocumentProcessor(QMainWindow):
                 )
             )
         self.data_tree.expandAll()
+        self._workspace_presentation.decorate_fields()
 
         validation_status = result.get("validation_status", "unknown")
         review_state = result.get("review_state", "unreviewed")
