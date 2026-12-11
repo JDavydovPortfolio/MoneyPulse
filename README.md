@@ -8,9 +8,9 @@ MoneyPulse demonstrates an end-to-end document-processing architecture for merch
 
 **[Setup and troubleshooting](docs/SETUP.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Project brief](docs/PROJECT_BRIEF.md)** · **[Contributing](CONTRIBUTING.md)**
 
-![MoneyPulse desktop processing a fictional merchant application](docs/images/moneypulse-demo.png)
+**Institutional desktop review workspace (v1.0.2):** source-document preview, page and zoom controls, financial summary cards, extracted-field hierarchy, validation states, and local export.
 
-Desktop review workflow using a fictional merchant document, Tesseract OCR, and a deterministic test provider.
+[Native Windows screenshot and acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414/artifacts/16570940816) · [Previous desktop screenshot](docs/images/moneypulse-demo.png). The native acceptance fixture uses synthetic UI data, not live inference.
 
 ## Engineering highlights
 
@@ -25,9 +25,9 @@ Explore the [architecture](docs/ARCHITECTURE.md), [verification history](docs/VE
 
 ## Download for Windows x64
 
-[Standalone Windows EXE](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.1/MoneyPulse-Local.exe) · [Windows x64 ZIP with samples](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.1/MoneyPulse-Windows-x64.zip) · [SHA-256 checksum](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.1/MoneyPulse-Windows-x64.sha256.txt)
+[Download MoneyPulse v1.0.2 — Windows x64 portable ZIP](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.2/MoneyPulse-Institutional-Windows-x64.zip) · [SHA-256 checksum](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.2/MoneyPulse-Institutional-Windows-x64.sha256.txt) · [Release notes](https://github.com/JDavydovPortfolio/MoneyPulse/releases/tag/v1.0.2)
 
-Extract the ZIP and open `MoneyPulse-Local.exe`. The unsigned package includes Python and Qt, three fictional samples, and `START-HERE.txt`. It was tested on Windows 11 x64.
+Extract the ZIP and open `MoneyPulse-Local.exe`. The unsigned portable package includes Python and Qt, and `START-HERE.txt`; no separate Python installation is required. The frozen executable passed native Windows GUI acceptance using synthetic data. See the [verification run](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414).
 
 - **OCR** requires Tesseract with English data and `tesseract.exe` on PATH. For PDFs, also put Poppler's `pdfinfo.exe` and `pdftoppm.exe` on PATH. [Windows OCR setup](docs/SETUP.md)
 - **Extraction** requires a running local model server and an installed model. Open **Settings → Configuration**, enter the server and model, and click **Test System**. The Windows executable supports Ollama, LM Studio, and llama.cpp-compatible HTTP endpoints. [Provider setup](docs/SETUP.md)
