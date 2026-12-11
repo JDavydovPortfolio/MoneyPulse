@@ -9,7 +9,50 @@ from PySide6.QtWidgets import QApplication
 import qdarkstyle
 
 from src.gui.premium_gui import PremiumDocumentProcessor, WORKSPACE_STYLE
-from test_pipeline import _pipeline, _synthetic_image
+from test_pipeline import _pipeline, _synthetic_image, _font
+from PIL import Image, ImageDraw
+
+
+def _merchant_application(path):
+    """Fictional form; all displayed values are grounded in real OCR of this image."""
+    image = Image.new("RGB", (1250, 1500), "#ffffff")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 1250, 164), fill="#e6edf3")
+    draw.text((58, 33), "MERCHANT APPLICATION", font=_font(52), fill="#102234")
+    draw.text((60, 109), "FICTIONAL DEMONSTRATION  /  NOT A REAL APPLICATION", font=_font(23), fill="#344e64")
+    y = 195
+    sections = [
+        ("01  BUSINESS INFORMATION", [
+            "Business Name: Example Harbor Coffee LLC",
+            "EIN: 99-9999999",
+            "Business Type: Coffee Shop",
+            "Years in Business: 4",
+        ]),
+        ("02  BUSINESS ADDRESS & CONTACT", [
+            "Address: 123 Example Avenue",
+            "City: New York",
+            "State: NY",
+            "ZIP Code: 10001",
+            "Phone: 212-555-0100",
+            "Email: finance@example.com",
+        ]),
+        ("03  FUNDING INFORMATION", [
+            "Requested Funding Amount: $75,000",
+            "Annual Revenue: $525,000",
+            "Processing Volume: $48,000",
+        ]),
+    ]
+    for title, lines in sections:
+        draw.rectangle((58, y, 1192, y + 48), fill="#e6edf3")
+        draw.text((74, y + 9), title, font=_font(29), fill="#102234")
+        y += 61
+        for line in lines:
+            draw.text((74, y), line, font=_font(32), fill="#14212b")
+            y += 68
+            draw.line((74, y - 12, 1176, y - 12), fill="#d8e0e7", width=2)
+        y += 21
+    draw.text((64, 1440), "Synthetic sample for software testing. No real applicant data.", font=_font(22), fill="#44586b")
+    image.save(path)
 
 
 def test_workspace_preview_and_real_ocr(tmp_path):
@@ -19,8 +62,8 @@ def test_workspace_preview_and_real_ocr(tmp_path):
     window = PremiumDocumentProcessor(data_dir=tmp_path)
     window.startup_check_timer.stop()
     window.pipeline = _pipeline(tmp_path)
-    source = tmp_path / "synthetic.png"
-    _synthetic_image(source)
+    source = tmp_path / "merchant_application_demo.png"
+    _merchant_application(source)
     window.resize(1920, 1080)
     window.show()
     try:
@@ -46,6 +89,9 @@ def test_workspace_preview_and_real_ocr(tmp_path):
         assert result["review_approved"] is False
         assert view.validation.text() == "Passed"
         assert view.review.text() == "Ready For Review"
+        assert view.funding.text() == "$75,000"
+        assert view.revenue.text() == "$525,000"
+        assert view.volume.text() == "$48,000"
         assert "Example Harbor Coffee" in window.ocr_preview.toPlainText()
         assert not view.page._image.isNull()
         assert window.export_csv_btn.isEnabled()
@@ -59,6 +105,9 @@ def test_workspace_preview_and_real_ocr(tmp_path):
         window.clear_selection()
         assert view.selection.text() == "0 selected"
         assert view.validation.text() == "Not processed"
+        assert view.funding.text() == "—"
+        assert view.revenue.text() == "—"
+        assert view.volume.text() == "—"
         assert view.page._image.isNull()
     finally:
         worker = window.worker_thread
