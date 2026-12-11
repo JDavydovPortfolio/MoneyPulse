@@ -8,7 +8,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication
 
-from src.gui.premium_gui import PremiumDocumentProcessor
+from src.gui.institutional_gui import InstitutionalDocumentProcessor as PremiumDocumentProcessor
 
 
 def test_desktop_window_initializes_offscreen(tmp_path, monkeypatch):

@@ -246,7 +246,6 @@ class DropArea(QLabel):
                 files.append(path)
         if files:
             self.files_dropped.emit(files)
-            self.setText(f"{len(files)} file(s) selected")
         else:
             self.setText("No supported files found")
 
@@ -942,7 +941,8 @@ def launch_application(data_dir=None):
     app.setStyleSheet(qdarkstyle.load_stylesheet_pyside6() + WORKSPACE_STYLE)
     app.setApplicationName("MoneyPulse")
     app.setOrganizationName("MoneyPulse")
-    window = PremiumDocumentProcessor(data_dir=data_dir)
+    from .institutional_gui import InstitutionalDocumentProcessor
+    window = InstitutionalDocumentProcessor(data_dir=data_dir)
     window.show()
     sys.exit(app.exec())
 
