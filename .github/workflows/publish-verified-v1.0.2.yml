@@ -21,14 +21,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: JDavydovPortfolio/MoneyPulse
       VERIFIED_SHA: c44d8c59e3f5779769ae7c5994f5efe164e2979c
-      EXPECTED_MAIN: 15cdec663e0f8523585da103edfb7ddb1d28ce15
-      TAG: v1.0.2
+      EXPECTED_MAIN: 19ca5fd10ff397e4b8ce5671c1475ce638f9c547
+      TAG: v1.0.2-r1
     steps:
       - name: Verify existing tag and source
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_MAIN"
-          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$VERIFIED_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.0.2" --jq .object.sha)" = "$VERIFIED_SHA"
           for id in 48877650414 48877650219; do
             gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg sha "$VERIFIED_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
@@ -71,31 +71,8 @@ jobs:
           assert report["status"]=="passed" and report["frozen"] and report["platform"]=="windows"
           assert hashlib.sha256(source.read_bytes()).hexdigest()=="4504ea66e3e168dcc2c02de2d99efc0ead32e04188c0ce862d079e623e1fa3fa"
           shutil.copyfile(source,p/"MoneyPulse-Screenshot.png")
-          shutil.copyfile(source,pathlib.Path("repository/docs/images/moneypulse-v1.0.2.png"))
+          assert source.read_bytes() == pathlib.Path("repository/docs/images/moneypulse-v1.0.2.png").read_bytes()
           PY
-      - name: Embed real screenshot and correct download links in README
-        working-directory: repository
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN"
-          python - <<'PY'
-          from pathlib import Path
-          p=Path("README.md")
-          text=p.read_text()
-          old="**Institutional desktop review workspace (v1.0.2):**"
-          assert text.count(old)==1
-          text=text.replace(old,"**Desktop review workspace (v1.0.2):**")
-          old="[Native Windows screenshot and acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414/artifacts/16570940816) · [Previous desktop screenshot](docs/images/moneypulse-demo.png). The native acceptance fixture uses synthetic UI data, not live inference."
-          assert text.count(old)==1
-          text=text.replace(old,"![MoneyPulse desktop application](docs/images/moneypulse-v1.0.2.png)\n\nActual Windows executable capture using a synthetic document and pipeline result; not a mockup. [Native acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414).")
-          text=text.replace("MoneyPulse-Institutional-Windows-x64","MoneyPulse-Windows-x64")
-          p.write_text(text)
-          PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add README.md docs/images/moneypulse-v1.0.2.png
-          git commit -m "Display MoneyPulse application screenshot and correct release links"
-          git push origin HEAD:main
       - name: Restore release with plain product name and embedded screenshot
         run: |
           set -euo pipefail
@@ -108,5 +85,26 @@ jobs:
 
           [Automated regression tests](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650219) and [native Windows acceptance](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414) passed. The screenshot and native smoke test use synthetic UI data; live-model acceptance and manual visual comparison remain separate.
           EOF
-          gh release create "$TAG" package/MoneyPulse-Windows-x64.zip package/MoneyPulse-Windows-x64.sha256.txt package/MoneyPulse-Screenshot.png --verify-tag --title 'MoneyPulse v1.0.2' --notes-file notes.md --latest
+          gh release create "$TAG" package/MoneyPulse-Windows-x64.zip package/MoneyPulse-Windows-x64.sha256.txt package/MoneyPulse-Screenshot.png --target "$VERIFIED_SHA" --title 'MoneyPulse v1.0.2' --notes-file notes.md --latest
           gh release view "$TAG" --json name,tagName,isDraft,url,assets
+      - name: Verify publication and repair only release links
+        working-directory: repository
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json name,tagName,isDraft,assets,body | jq -e '.name=="MoneyPulse v1.0.2" and .tagName=="v1.0.2-r1" and (.isDraft|not) and (.assets|map(.name)|sort)==["MoneyPulse-Screenshot.png","MoneyPulse-Windows-x64.sha256.txt","MoneyPulse-Windows-x64.zip"] and (.body|contains("![MoneyPulse desktop application]"))'
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$VERIFIED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN"
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("README.md")
+          s=p.read_text()
+          assert s.count("/releases/download/v1.0.2/")==2
+          assert s.count("/releases/tag/v1.0.2)")==1
+          s=s.replace("/releases/download/v1.0.2/","/releases/download/v1.0.2-r1/").replace("/releases/tag/v1.0.2)","/releases/tag/v1.0.2-r1)")
+          p.write_text(s)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md
+          git commit -m "Correct MoneyPulse v1.0.2 release links"
+          git push origin HEAD:main
