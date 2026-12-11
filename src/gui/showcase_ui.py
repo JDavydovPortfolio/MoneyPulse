@@ -1,16 +1,32 @@
 """Presentation-only enhancement for the MoneyPulse review workspace."""
 from pathlib import Path
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QImage, QImageReader, QPixmap
+from PySide6.QtGui import QImage, QImageReader, QPixmap, QColor
 from PySide6.QtWidgets import QLabel, QWidget, QVBoxLayout, QHBoxLayout, QSplitter, QSizePolicy, QFrame
 
 STYLE = """
-QWidget#workspace { background: #101822; }
+QWidget#workspace { background: #0d1521; font-size: 15px; color: #dce6ef; }
+QWidget#workspace QWidget#workspaceHeader { background: #142234; border: 1px solid #26394c; }
+QWidget#workspace QWidget#workflowControls, QWidget#workspace QWidget#resultsPanel { background: #142132; }
+QWidget#workspace QGroupBox { font-size: 15px; }
+QWidget#workspace QPushButton { min-height: 32px; font-size: 14px; padding: 7px 10px; }
+QWidget#workspace QComboBox { min-height: 29px; font-size: 14px; }
+QWidget#workspace QTabBar::tab { font-size: 14px; padding: 12px 9px; }
+QWidget#workspace QTabBar { background: #142132; }
+QWidget#workspace QTreeWidget { font-size: 15px; alternate-background-color: #162638; }
+QWidget#workspace QTreeWidget::item { height: 29px; }
+QWidget#workspace QHeaderView::section { font-size: 13px; padding: 9px; }
+QWidget#workspace QTextEdit, QWidget#workspace QListWidget { font-size: 14px; }
+QWidget#workspace QLabel#resultsTitle { font-size: 25px; }
+QWidget#workspace QLabel#mpMetric { color: #eaf6fa; font-size: 23px; font-weight: 700; }
+QWidget#workspace QLabel#mpGood { color: #83e6c4; font-size: 19px; font-weight: 700; }
+QWidget#workspace QLabel#mpNeutral { color: #b8c8d7; font-size: 19px; font-weight: 700; }
+QWidget#workspace QLabel#mpAlert { color: #ffc88a; font-size: 19px; font-weight: 700; }
 QWidget#workspaceHeader { background: #152332; border: 1px solid #2b3d4e; border-radius: 10px; }
 QLabel#workspaceTitle { font-size: 28px; color: #f1f5f9; }
 QLabel#workspaceSubtitle { color: #a5b6c7; font-size: 13px; }
-QWidget#workspace QLabel#mpEyebrow { color: #91b0bc; font-size: 11px; font-weight: 700; }
-QWidget#workspace QLabel#mpValue { color: #eaf2f7; font-size: 17px; font-weight: 700; }
+QWidget#workspace QLabel#mpEyebrow { color: #91b0bc; font-size: 12px; font-weight: 700; }
+QWidget#workspace QLabel#mpValue { color: #eaf2f7; font-size: 19px; font-weight: 700; }
 QWidget#workspace QLabel#mpDetail { color: #a3b4c4; font-size: 12px; }
 QWidget#workspace QFrame#mpCard, QWidget#workspace QFrame#mpSource {
     background: #101b28; border: 1px solid #2b3d4f; border-radius: 9px;
@@ -113,7 +129,11 @@ class WorkspacePresentation:
         title = root.findChild(QLabel, "workspaceSubtitle")
         if title:
             title.setText("Local-first document intelligence  /  Underwriting intake")
-        window.resize(1480, 900)
+        window.resize(1600, 900)
+        sidebar = root.findChild(QWidget, "workflowPanel")
+        if sidebar:
+            sidebar.setMinimumWidth(260)
+            sidebar.setMaximumWidth(300)
         window.data_tree.setAlternatingRowColors(True)
         window.data_tree.setUniformRowHeights(True)
         panel = root.findChild(QWidget, "resultsPanel")
@@ -129,9 +149,21 @@ class WorkspacePresentation:
             setattr(self, attr, value)
             strip.addWidget(frame, 1)
         layout.insertLayout(1, strip)
+        amounts = QHBoxLayout()
+        amounts.setSpacing(8)
+        for heading, attr in [
+            ("REQUESTED FUNDING", "funding"),
+            ("ANNUAL REVENUE", "revenue"),
+            ("PROCESSING VOLUME", "volume"),
+        ]:
+            frame, value = card(heading, "—", "Source-backed extraction")
+            value.setObjectName("mpMetric")
+            setattr(self, attr, value)
+            amounts.addWidget(frame, 1)
+        layout.insertLayout(2, amounts)
         stage = label("WORKFLOW   /   OCR  →  Local model  →  Source checks  →  Review  →  Export", "mpStage")
         stage.setWordWrap(True)
-        layout.insertWidget(2, stage)
+        layout.insertWidget(3, stage)
         source = QFrame()
         source.setObjectName("mpSource")
         source_layout = QVBoxLayout(source)
@@ -148,17 +180,54 @@ class WorkspacePresentation:
         layout.removeWidget(window.tab_widget)
         splitter.addWidget(source)
         splitter.addWidget(window.tab_widget)
-        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(0, 5)
         splitter.setStretchFactor(1, 6)
-        splitter.setSizes([380, 620])
+        splitter.setSizes([500, 620])
         layout.addWidget(splitter, 1)
         window.tab_widget.setCurrentWidget(window.data_tree)
+
+    def decorate_fields(self):
+        tree = self.window.data_tree
+        for index in range(tree.topLevelItemCount()):
+            group = tree.topLevelItem(index)
+            font = group.font(0)
+            font.setBold(True)
+            group.setFont(0, font)
+            group.setForeground(0, QColor("#a7c8df"))
+            for i in range(group.childCount()):
+                item = group.child(i)
+                status = item.text(2)
+                item.setForeground(2, QColor("#81d9bd" if status == "Present" else "#b5a68d"))
+
+    @staticmethod
+    def _state(widget, value, tone):
+        widget.setText(str(value).replace("_", " ").title())
+        widget.setObjectName(tone)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+    @staticmethod
+    def _amount(value):
+        if value is None or value == "":
+            return "—"
+        # Display source-backed values as returned, with grouping only for simple dollars.
+        import re
+        text = str(value)
+        match = re.fullmatch(r"\$([0-9]+)(\.[0-9]{1,2})?", text)
+        if match:
+            return "$" + format(int(match.group(1)), ",") + (match.group(2) or "")
+        return text
 
     def refresh(self, result=None):
         paths = [Path(p) for p in self.window.selected_files]
         self.selection.setText(f"{len(paths)} selected")
         self.result = result
         path = None
+        data = result if result and result.get("processing_status") == "completed" else {}
+        business = data.get("business_info") or {}
+        self.funding.setText(self._amount(data.get("requested_amount")))
+        self.revenue.setText(self._amount(business.get("annual_revenue")))
+        self.volume.setText(self._amount(business.get("processing_volume")))
         if result is not None:
             source_name = str(result.get("source_file") or "")
             exact = [p for p in paths if str(p) == source_name]
@@ -168,11 +237,11 @@ class WorkspacePresentation:
             state = result.get("processing_status", "unknown")
             validation = result.get("validation_status") or ("failed" if state == "failed" else "unknown")
             review = result.get("review_state") or "not available"
-            self.validation.setText(str(validation).replace("_", " ").title())
-            self.review.setText(str(review).replace("_", " ").title())
+            self._state(self.validation, validation, "mpGood" if validation == "passed" else "mpAlert")
+            self._state(self.review, review, "mpGood" if result.get("review_approved") is True else "mpNeutral")
         else:
-            self.validation.setText("Not processed")
-            self.review.setText("Not processed")
+            self._state(self.validation, "Not processed", "mpNeutral")
+            self._state(self.review, "Not processed", "mpNeutral")
             if len(paths) == 1:
                 path = paths[0]
         if path != self.source_path or path is None:
