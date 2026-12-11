@@ -1,0 +1,92 @@
+name: Publish verified MoneyPulse v1.0.2
+
+on:
+  push:
+    branches: [release-v1.0.2-institutional]
+    paths: ['.github/workflows/publish-verified-v1.0.2.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: moneypulse-v1.0.2
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: JDavydovPortfolio/MoneyPulse
+      VERIFIED_SHA: c44d8c59e3f5779769ae7c5994f5efe164e2979c
+      BUILD_RUN: "48877650414"
+      TEST_RUN: "48877650219"
+      TAG: v1.0.2
+    steps:
+      - name: Verify tested revision and ensure version is unused
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$VERIFIED_SHA"
+          for id in "$BUILD_RUN" "$TEST_RUN"; do
+            gh api "repos/$GH_REPO/actions/runs/$id" > run.json
+            jq -e --arg sha "$VERIFIED_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' run.json
+          done
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite"
+            exit 1
+          fi
+      - name: Download exact accepted package
+        uses: actions/download-artifact@v4
+        with:
+          name: MoneyPulse-Institutional-Windows-x64
+          run-id: 48877650414
+          github-token: ${{ github.token }}
+          path: package
+      - name: Verify checksum and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd package
+          zip=MoneyPulse-Institutional-Windows-x64.zip
+          checksum=MoneyPulse-Institutional-Windows-x64.sha256.txt
+          python - "$zip" "$checksum" <<'PY'
+          import hashlib, pathlib, re, sys, zipfile
+          package, checksum = map(pathlib.Path, sys.argv[1:])
+          data = checksum.read_bytes()
+          for encoding in ("utf-8-sig", "utf-16"):
+              try:
+                  text = data.decode(encoding)
+              except UnicodeError:
+                  continue
+              matches = re.findall(r"(?i)\b[0-9a-f]{64}\b", text)
+              if matches:
+                  break
+          else:
+              raise SystemExit("Missing expected SHA-256")
+          with package.open("rb") as stream:
+              actual = hashlib.file_digest(stream, "sha256").hexdigest()
+          assert len(matches) == 1 and actual.lower() == matches[0].lower(), "Checksum mismatch"
+          with zipfile.ZipFile(package) as z:
+              assert z.testzip() is None, "ZIP CRC failed"
+              assert "MoneyPulse-Local.exe" in z.namelist(), "Missing executable"
+              assert z.getinfo("MoneyPulse-Local.exe").file_size > 1_000_000
+              with z.open("MoneyPulse-Local.exe") as exe:
+                  assert exe.read(2) == b"MZ", "Invalid PE header"
+          print("Verified exact accepted package:", actual)
+          PY
+          cat > notes.md <<'EOF'
+          Institutional desktop UI update: document review workspace, source viewer with page and zoom controls, pipeline-backed financial cards, validation and review states, and local CSV export.
+
+          Windows x64 portable executable. No Python installation required. Tesseract and Poppler are required for OCR; live extraction requires a configured model provider.
+
+          Verification: [automated regression tests](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650219) and [frozen native Windows acceptance](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414) passed on the release revision. Native acceptance used synthetic data. Live-model testing and manual visual comparison remain separate.
+          EOF
+          gh release create "$TAG" "$zip" "$checksum" --target "$VERIFIED_SHA" --title "MoneyPulse v1.0.2 — Institutional UI" --notes-file notes.md --latest
+          gh release view "$TAG" --json url,tagName,isDraft,assets
