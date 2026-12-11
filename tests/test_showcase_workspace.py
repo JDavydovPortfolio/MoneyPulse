@@ -9,15 +9,20 @@ from PySide6.QtWidgets import QApplication
 import qdarkstyle
 
 from src.gui.premium_gui import PremiumDocumentProcessor, WORKSPACE_STYLE
-from test_pipeline import _pipeline, _synthetic_image, _font
+from test_pipeline import _pipeline, _synthetic_image, _font, DeterministicProvider, FIELD_VALUES
 from PIL import Image, ImageDraw
+
+
+class ShowcaseFixtureProvider(DeterministicProvider):
+    def generate(self, prompt, max_tokens=128, temperature=0.0):
+        instruction = prompt.partition('from this text:')[0]
+        return super().generate(instruction, max_tokens=max_tokens, temperature=temperature)
 
 
 def _merchant_application(path):
     """Fictional form; all displayed values are grounded in real OCR of this image."""
     image = Image.new("RGB", (1250, 1500), "#ffffff")
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 1250, 164), fill="#e6edf3")
     draw.text((58, 33), "MERCHANT APPLICATION", font=_font(52), fill="#102234")
     draw.text((60, 109), "FICTIONAL DEMONSTRATION  /  NOT A REAL APPLICATION", font=_font(23), fill="#344e64")
     y = 195
@@ -43,13 +48,11 @@ def _merchant_application(path):
         ]),
     ]
     for title, lines in sections:
-        draw.rectangle((58, y, 1192, y + 48), fill="#e6edf3")
-        draw.text((74, y + 9), title, font=_font(29), fill="#102234")
+        draw.text((74, y + 9), title[4:], font=_font(29), fill="#102234")
         y += 61
         for line in lines:
-            draw.text((74, y), line, font=_font(32), fill="#14212b")
+            draw.text((74, y), line, font=_font(36), fill="#14212b")
             y += 68
-            draw.line((74, y - 12, 1176, y - 12), fill="#d8e0e7", width=2)
         y += 21
     draw.text((64, 1440), "Synthetic sample for software testing. No real applicant data.", font=_font(22), fill="#44586b")
     image.save(path)
@@ -62,6 +65,7 @@ def test_workspace_preview_and_real_ocr(tmp_path):
     window = PremiumDocumentProcessor(data_dir=tmp_path)
     window.startup_check_timer.stop()
     window.pipeline = _pipeline(tmp_path)
+    window.pipeline.llm.provider = ShowcaseFixtureProvider()
     source = tmp_path / "merchant_application_demo.png"
     _merchant_application(source)
     window.resize(1920, 1080)
@@ -84,7 +88,8 @@ def test_workspace_preview_and_real_ocr(tmp_path):
         app.processEvents()
         assert len(window.processed_documents) == 1
         result = window.processed_documents[0]
-        assert result["validation_status"] == "passed"
+        assert result["validation_status"] == "passed", result.get("flagged_issues")
+        assert result["merchant_name"] == FIELD_VALUES["merchant_name"]
         assert result["review_state"] == "ready_for_review"
         assert result["review_approved"] is False
         assert view.validation.text() == "Passed"
