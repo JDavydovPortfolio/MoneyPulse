@@ -8,9 +8,11 @@ MoneyPulse demonstrates an end-to-end document-processing architecture for merch
 
 **[Setup and troubleshooting](docs/SETUP.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Project brief](docs/PROJECT_BRIEF.md)** · **[Contributing](CONTRIBUTING.md)**
 
-**Institutional desktop review workspace (v1.0.2):** source-document preview, page and zoom controls, financial summary cards, extracted-field hierarchy, validation states, and local export.
+**Desktop review workspace (v1.0.2):** source-document preview, page and zoom controls, financial summary cards, extracted-field hierarchy, validation states, and local export.
 
-[Native Windows screenshot and acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414/artifacts/16570940816) · [Previous desktop screenshot](docs/images/moneypulse-demo.png). The native acceptance fixture uses synthetic UI data, not live inference.
+![MoneyPulse desktop application](docs/images/moneypulse-v1.0.2.png)
+
+Actual Windows executable capture using a synthetic document and pipeline result; not a mockup. [Native acceptance evidence](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414).
 
 ## Engineering highlights
 
@@ -25,7 +27,7 @@ Explore the [architecture](docs/ARCHITECTURE.md), [verification history](docs/VE
 
 ## Download for Windows x64
 
-[Download MoneyPulse v1.0.2 — Windows x64 portable ZIP](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.2/MoneyPulse-Institutional-Windows-x64.zip) · [SHA-256 checksum](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.2/MoneyPulse-Institutional-Windows-x64.sha256.txt) · [Release notes](https://github.com/JDavydovPortfolio/MoneyPulse/releases/tag/v1.0.2)
+[Download MoneyPulse v1.0.2 — Windows x64 portable ZIP](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.2/MoneyPulse-Windows-x64.zip) · [SHA-256 checksum](https://github.com/JDavydovPortfolio/MoneyPulse/releases/download/v1.0.2/MoneyPulse-Windows-x64.sha256.txt) · [Release notes](https://github.com/JDavydovPortfolio/MoneyPulse/releases/tag/v1.0.2)
 
 Extract the ZIP and open `MoneyPulse-Local.exe`. The unsigned portable package includes Python and Qt, and `START-HERE.txt`; no separate Python installation is required. The frozen executable passed native Windows GUI acceptance using synthetic data. See the [verification run](https://github.com/JDavydovPortfolio/MoneyPulse/actions/runs/48877650414).
 
