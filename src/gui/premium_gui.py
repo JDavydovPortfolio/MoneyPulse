@@ -928,7 +928,7 @@ class PremiumDocumentProcessor(QMainWindow):
             event.accept()
 
 
-def launch_application(data_dir=None):
+def launch_application(data_dir=None, smoke_dir=None):
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     font_file = Path(__file__).resolve().parent / "resources" / "Inter.ttf"
@@ -943,7 +943,12 @@ def launch_application(data_dir=None):
     app.setOrganizationName("MoneyPulse")
     from .institutional_gui import InstitutionalDocumentProcessor
     window = InstitutionalDocumentProcessor(data_dir=data_dir)
+    if smoke_dir is not None:
+        window.startup_check_timer.stop()
     window.show()
+    if smoke_dir is not None:
+        from .native_smoke import schedule_native_smoke
+        schedule_native_smoke(app, window, smoke_dir)
     sys.exit(app.exec())
 
 

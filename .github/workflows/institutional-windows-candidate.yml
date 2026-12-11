@@ -1,0 +1,97 @@
+name: Institutional Windows candidate
+
+on:
+  push:
+    branches: [institutional-ui]
+    paths:
+      - '.github/workflows/institutional-windows-candidate.yml'
+      - 'src/**'
+      - 'main.py'
+      - 'build-lightweight.spec'
+      - 'requirements*.txt'
+      - 'constraints-tested.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: institutional-windows-candidate
+  cancel-in-progress: true
+
+jobs:
+  native-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-build.txt -c constraints-tested.txt
+          if ($LASTEXITCODE -ne 0) { throw "Install failed" }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
+          python -m compileall -q main.py src
+          if ($LASTEXITCODE -ne 0) { throw "Compile failed" }
+      - name: Build candidate EXE
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean build-lightweight.spec
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "dist/MoneyPulse-Local.exe")) { throw "Build failed" }
+          python -m PyInstaller.utils.cliutils.archive_viewer dist/MoneyPulse-Local.exe -l | Out-File archive-contents.txt
+          if ($LASTEXITCODE -ne 0) { throw "Archive inspection failed" }
+          if ((Get-Item dist/MoneyPulse-Local.exe).Length -lt 1000000) { throw "Unexpectedly small EXE" }
+      - name: Launch actual frozen executable using Windows Qt platform
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'windows'
+          $env:QT_DEBUG_PLUGINS = '0'
+          $evidence = Join-Path $PWD 'native-evidence'
+          $exe = (Resolve-Path 'dist/MoneyPulse-Local.exe').Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--ui-smoke-test', ('"' + $evidence + '"')) -PassThru
+          if (!$p.WaitForExit(240000)) {
+            taskkill /PID $p.Id /T /F
+            throw "Frozen native launch timed out"
+          }
+          $p.Refresh()
+          if ($p.ExitCode -ne 0) { throw "Frozen native exit code $($p.ExitCode)" }
+          $report = Get-Content "$evidence/native-smoke.json" -Raw | ConvertFrom-Json
+          if ($report.status -ne 'passed' -or $report.platform -ne 'windows' -or !$report.frozen) { throw "Invalid native acceptance report" }
+          if (!(Test-Path "$evidence/native-window.png")) { throw "Native window capture missing" }
+          Get-Content "$evidence/native-smoke.json"
+      - name: Package only after native acceptance passes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item dist/MoneyPulse-Local.exe,README.md,LICENSE package/
+          @'
+          MoneyPulse institutional UI Windows candidate
+          Run MoneyPulse-Local.exe. No Python installation required.
+          OCR requires Tesseract and Poppler on PATH.
+          Live extraction requires a configured local model provider.
+          This candidate passed a frozen native Windows GUI smoke test using fictional UI data.
+          Live-model acceptance and manual visual comparison remain separate.
+          '@ | Set-Content -Encoding utf8 package/START-HERE.txt
+          Compress-Archive -Path package/* -DestinationPath 'MoneyPulse-Institutional-Windows-x64.zip'
+          Get-FileHash 'MoneyPulse-Institutional-Windows-x64.zip' -Algorithm SHA256 | Format-List | Out-File 'MoneyPulse-Institutional-Windows-x64.sha256.txt'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoneyPulse-Institutional-Windows-x64
+          path: |
+            MoneyPulse-Institutional-Windows-x64.zip
+            MoneyPulse-Institutional-Windows-x64.sha256.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-acceptance-evidence
+          path: |
+            native-evidence/native-smoke.json
+            native-evidence/native-window.png
+            native-evidence/app-data/logs/application.log
+            archive-contents.txt
+          if-no-files-found: warn
