@@ -1,0 +1,57 @@
+name: Institutional UI verification
+
+on:
+  push:
+    branches: [institutional-ui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install OCR dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr poppler-utils libegl1 libgl1 libxkbcommon0
+      - name: Install desktop dependencies
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt -c constraints-tested.txt
+          python -m pip check
+          python -c "import PySide6, qtawesome, qdarkstyle"
+          tesseract --version
+          pdfinfo -v
+      - name: Compile and exercise actual desktop widgets
+        run: |
+          python -m compileall -q main.py src tests
+          python -m pytest -q tests/test_gui_smoke.py tests/test_institutional_gui.py
+      - name: Run deterministic regression suite
+        run: python -m pytest -q
+  windows-desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install desktop dependencies
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt -c constraints-tested.txt
+          python -m pip check
+          python -c "import PySide6, qtawesome, qdarkstyle"
+      - name: Verify Windows GUI controls and image preview
+        run: |
+          python -m compileall -q main.py src tests
+          python -m pytest -q tests/test_gui_smoke.py tests/test_institutional_gui.py -k "not desktop_processes_synthetic_document and not pdf_page_navigation"
